@@ -250,6 +250,46 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "get_korchestra_inbox",
+        "description": "Inspect recent notifications/twin_patch mechanical updates and orphaned-entity Re-bind alerts received from KOrchestra Live Hub.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"clear": {"type": "boolean", "default": False}},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "sync_project_to_korchestra",
+        "description": "Push all load units' calculated PLC I/O addresses, terminals, wire numbers, BOM cost, and ERC status into KOrchestra Live Hub layer:elec.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string", "description": "PanelCraft AI Project ID (e.g. PRJ-BAT01)"},
+                "hub_url": {"type": "string", "description": "KOrchestra Live Hub URL (e.g. http://127.0.0.1:8070)"},
+                "korchestra_project_id": {"type": "integer", "default": 1},
+                "hub_token": {"type": "string", "default": ""},
+            },
+            "required": ["project_id", "hub_url"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "rebind_korchestra_entity",
+        "description": "Safely transfer electrical and control layers in KOrchestra from an orphaned mechanical entity to its replacement entity.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "hub_url": {"type": "string"},
+                "korchestra_project_id": {"type": "integer", "default": 1},
+                "from_uid": {"type": "string"},
+                "to_uid": {"type": "string"},
+                "hub_token": {"type": "string", "default": ""},
+            },
+            "required": ["hub_url", "from_uid", "to_uid"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 # ---------------------------------------------------------------------------
@@ -603,6 +643,39 @@ def execute_mcp_tool(
         fname, content = exporters[fmt]()
         return {"filename": fname, "format": fmt, "size_bytes": len(content.encode("utf-8")), "content": content}
 
+    if name == "get_korchestra_inbox":
+        from backend.korchestra_bridge import korchestra_inbox
+
+        snap = korchestra_inbox.snapshot()
+        if args.get("clear"):
+            korchestra_inbox.clear()
+        return snap
+
+    if name == "sync_project_to_korchestra":
+        from backend.korchestra_bridge import push_project_to_korchestra
+
+        prj = get_project(str(args.get("project_id", "")))
+        if not prj:
+            raise ValueError(f"Project not found: {args.get('project_id')}")
+        design = _compute_design(prj)
+        return push_project_to_korchestra(
+            design=design,
+            hub_url=str(args["hub_url"]),
+            korchestra_project_id=int(args.get("korchestra_project_id", 1)),
+            hub_token=str(args.get("hub_token", "")),
+        )
+
+    if name == "rebind_korchestra_entity":
+        from backend.korchestra_bridge import rebind_in_korchestra
+
+        return rebind_in_korchestra(
+            hub_url=str(args["hub_url"]),
+            korchestra_project_id=int(args.get("korchestra_project_id", 1)),
+            from_uid=str(args["from_uid"]),
+            to_uid=str(args["to_uid"]),
+            hub_token=str(args.get("hub_token", "")),
+        )
+
     raise ValueError(f"Unknown MCP tool: {name}")
 
 
@@ -732,6 +805,11 @@ def handle_mcp_jsonrpc(
     params = payload.get("params") or {}
 
     # Notifications have no 'id' and expect no JSON-RPC response body
+    if method == "notifications/twin_patch":
+        from backend.korchestra_bridge import korchestra_inbox
+
+        korchestra_inbox.record_patch(params)
+        return None
     if method.startswith("notifications/"):
         return None
 

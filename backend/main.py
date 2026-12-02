@@ -817,6 +817,52 @@ def api_export(
     raise HTTPException(status_code=400, detail=f"Unsupported export format: {fmt}")
 
 
+# --- KOrchestra Live Hub Bidirectional Zero-Copy Sync Endpoints ---
+
+@app.get("/api/korchestra/inbox")
+def korchestra_get_inbox() -> dict:
+    from backend.korchestra_bridge import korchestra_inbox
+
+    return korchestra_inbox.snapshot()
+
+
+@app.post("/api/korchestra/sync/{project_id}")
+def korchestra_sync_project(project_id: str, payload: dict) -> dict:
+    from backend.korchestra_bridge import push_project_to_korchestra
+
+    prj = get_project(project_id)
+    if not prj:
+        raise HTTPException(status_code=404, detail=f"Project not found: {project_id}")
+    hub_url = str(payload.get("hub_url", "")).strip()
+    if not hub_url:
+        raise HTTPException(status_code=400, detail="hub_url is required")
+    design = compute_panel_design(prj, custom_macros=list_custom_macros(tenant_id=prj.tenant_id))
+    return push_project_to_korchestra(
+        design=design,
+        hub_url=hub_url,
+        korchestra_project_id=int(payload.get("korchestra_project_id", 1)),
+        hub_token=str(payload.get("hub_token", "")),
+    )
+
+
+@app.post("/api/korchestra/rebind")
+def korchestra_rebind_entity(payload: dict) -> dict:
+    from backend.korchestra_bridge import rebind_in_korchestra
+
+    hub_url = str(payload.get("hub_url", "")).strip()
+    from_uid = str(payload.get("from_uid", "")).strip()
+    to_uid = str(payload.get("to_uid", "")).strip()
+    if not hub_url or not from_uid or not to_uid:
+        raise HTTPException(status_code=400, detail="hub_url, from_uid, and to_uid are required")
+    return rebind_in_korchestra(
+        hub_url=hub_url,
+        korchestra_project_id=int(payload.get("korchestra_project_id", 1)),
+        from_uid=from_uid,
+        to_uid=to_uid,
+        hub_token=str(payload.get("hub_token", "")),
+    )
+
+
 # --- Serve Frontend SPA, Icons & PWA Assets ---
 
 if FRONTEND_DIR.exists():

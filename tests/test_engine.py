@@ -549,7 +549,7 @@ class TestPanelCraftEngine(unittest.TestCase):
         self.assertIsNone(handle_mcp_jsonrpc({"jsonrpc": "2.0", "method": "notifications/initialized"}))
 
         meta = get_mcp_server_metadata("http://localhost:8000")
-        self.assertEqual(meta["tools_count"], 12)
+        self.assertEqual(meta["tools_count"], 15)
         self.assertGreaterEqual(meta["resources_count"], 7)
         self.assertEqual(meta["prompts_count"], 3)
 
@@ -638,7 +638,7 @@ class TestPanelCraftEngine(unittest.TestCase):
         self.assertEqual(len(lines), 3)
         self.assertEqual(lines[0]["id"], 10)
         self.assertEqual(lines[0]["result"]["protocolVersion"], "2024-11-05")
-        self.assertEqual(len(lines[1]["result"]["tools"]), 12)
+        self.assertEqual(len(lines[1]["result"]["tools"]), 15)
         self.assertGreaterEqual(len(lines[2]["result"]["structuredContent"]["tenants"]), 3)
 
 
